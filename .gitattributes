@@ -1,0 +1,5 @@
+# Force LF everywhere: CRLF breaks shell scripts run inside Linux containers
+# (docker-entrypoint-initdb.d) and makes diffs noisy.
+* text=auto eol=lf
+*.parquet binary
+*.png binary

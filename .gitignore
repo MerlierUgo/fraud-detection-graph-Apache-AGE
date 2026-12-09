@@ -1,0 +1,25 @@
+# Environment / secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Generated data (100 % synthetic, reproducible from --seed)
+data/generated/
+
+# Public reference downloaded by `make ref` (no explicit redistribution licence)
+data_gen/reference/be_localities.csv
+
+# Reports produced by the pipeline
+reports/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

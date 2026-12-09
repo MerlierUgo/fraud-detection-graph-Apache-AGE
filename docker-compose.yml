@@ -1,0 +1,39 @@
+# Phase 0: PostgreSQL 16 + Apache AGE only.
+# Azurite (blob mock) and Airflow (optional profile) arrive in phase 6.
+#
+# Variables come from .env (docker compose reads it automatically).
+# The init scripts in sql/init/ run ONLY when the data volume is empty:
+# after changing them, run `make reset` (destroys the volume).
+
+name: fraud-graph-poc
+
+services:
+  postgres:
+    # Pinned: release_PG16_1.6.0 is the latest AGE release for PG16
+    # (1.7 / 1.8 exist only for PG17 / PG18). Never use `latest`.
+    image: apache/age:release_PG16_1.6.0
+    container_name: fraud-pg
+    # The image already preloads AGE; repeated here so the dependency is explicit.
+    command: ["postgres", "-c", "shared_preload_libraries=age"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${PG_DB}
+      PIPELINE_USER: ${PIPELINE_USER}
+      PIPELINE_PASSWORD: ${PIPELINE_PASSWORD}
+      DATAGEN_USER: ${DATAGEN_USER}
+      DATAGEN_PASSWORD: ${DATAGEN_PASSWORD}
+    ports:
+      - "${PG_PORT:-5433}:5432"
+    volumes:
+      # Named volume (not a bind mount): much faster on Docker Desktop for Windows.
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
