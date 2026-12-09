@@ -6,7 +6,7 @@ ARGS ?=
 COMPOSE = docker compose
 PY = uv run python
 
-.PHONY: help install env up down reset wait psql ref seed seed-files profile vault er er-eval graph pipeline app test test-unit lint fmt
+.PHONY: help install env up down reset wait psql ref seed seed-files profile vault er er-eval graph viz pipeline app test test-unit lint fmt
 
 help:
 	@echo Targets:
@@ -23,6 +23,7 @@ help:
 	@echo   er        - entity resolution (persons, addresses, vehicles...)
 	@echo   er-eval   - ER back-test against the ground truth -> reports/er_eval.md
 	@echo   graph     - rebuild the AGE fraud graph from er + vault
+	@echo   viz       - HTML view of the neighbourhood of one node, in reports/viz  [ARGS="--claim CL-2023-000012 --hops 2 --open"]
 	@echo   pipeline  - run all batch jobs (vault + er + graph)          [ARGS=--rebuild]
 	@echo   app       - start the Streamlit app                          [phase 7]
 	@echo   test      - all tests (needs make up)
@@ -76,6 +77,9 @@ er-eval:
 
 graph:
 	$(PY) -m core.devtools job graph $(ARGS)
+
+viz:
+	$(PY) -m graph.viz $(ARGS)
 
 # grows phase by phase (scenarios, scoring next); phase 6 hands it to a scheduler
 pipeline: vault er graph

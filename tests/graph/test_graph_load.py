@@ -107,3 +107,50 @@ def test_rebuild_is_idempotent(conn, graph_run):
     after = {lab: graph_count(conn, lab, edge=True) for lab in edge_labels()}
     after |= {n.label: graph_count(conn, n.label, edge=False) for n in NODES}
     assert after == before
+
+
+# ------------------------------------------------------------------ delivery 2: integrity
+# Structural invariants of the model (who may link to what, how often). Still no fraud motif.
+def test_every_policy_has_exactly_one_holder(conn):
+    """A person (holds_person.sql) or a company (holds_company.sql), never both, never none."""
+    ((edges, policies),) = cypher(
+        conn,
+        "MATCH ()-[h:HOLDS]->(p:Policy) RETURN count(h), count(DISTINCT p)",
+        columns=("edges", "policies"),
+    )
+    assert edges == policies == graph_count(conn, "Policy", edge=False)
+
+
+def test_every_address_is_in_exactly_one_building(conn):
+    ((edges, addresses),) = cypher(
+        conn,
+        "MATCH (a:Address)-[r:IN_BUILDING]->(:Building) RETURN count(r), count(DISTINCT a)",
+        columns=("edges", "addresses"),
+    )
+    assert edges == addresses == graph_count(conn, "Address", edge=False)
+
+
+def test_possibly_same_is_stored_once_per_pair_without_self_loop(conn):
+    """Symmetric relation: one edge per unordered pair, from the smaller person_id."""
+    ((wrong,),) = cypher(
+        conn,
+        "MATCH (a:Person)-[r:POSSIBLY_SAME]->(b:Person) "
+        "WHERE a.person_id >= b.person_id RETURN count(r)",
+    )
+    assert wrong == 0
+    assert graph_count(conn, "POSSIBLY_SAME", edge=True) > 0
+
+
+def test_ownership_has_no_self_loop_and_points_to_companies(conn):
+    ((loops,),) = cypher(conn, "MATCH (a)-[r:OWNS]->(b) WHERE id(a) = id(b) RETURN count(r)")
+    assert loops == 0
+    ((to_company,),) = cypher(conn, "MATCH ()-[r:OWNS]->(:Company) RETURN count(r)")
+    assert to_company == graph_count(conn, "OWNS", edge=True)
+
+
+def test_lives_at_ends_on_a_dwelling_or_a_building(conn):
+    total = graph_count(conn, "LIVES_AT", edge=True)
+    ((to_address,),) = cypher(conn, "MATCH (:Person)-[r:LIVES_AT]->(:Address) RETURN count(r)")
+    ((to_building,),) = cypher(conn, "MATCH (:Person)-[r:LIVES_AT]->(:Building) RETURN count(r)")
+    assert to_address > 0 and to_building > 0
+    assert to_address + to_building == total

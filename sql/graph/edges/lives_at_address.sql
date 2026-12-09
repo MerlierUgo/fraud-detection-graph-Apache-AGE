@@ -8,7 +8,7 @@
 --            otherwise the extract date at which the last source replaced it.
 -- Dates are month-end extract dates, not move-in dates (docs/graph_model.md, G5).
 -- Mentions without a known dwelling (box forgotten in a multi-unit building) only have a
--- building_id: they become LIVES_AT -> Building in delivery 2.
+-- building_id: they become LIVES_AT -> Building (lives_at_building.sql, G12).
 SELECT x.person_id                                   AS src,
        m.address_id                                  AS dst,
        min(m.load_dts)::date                         AS since,

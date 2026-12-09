@@ -84,4 +84,28 @@ Conclusion :
     fichier à déposer dans le conteneur ;
   - l'INSERT direct dans les tables de labels dépend des détails internes d'AGE.
 
-Le jeu dev complet (23 580 nœuds, 27 193 arêtes) se charge en ≈ 9 s, index compris.
+Le jeu dev complet se charge, index compris, en ≈ 9 s pour la livraison 1 (23 580 nœuds,
+27 193 arêtes) et en ≈ 12 s pour le graphe complet (30 329 nœuds, 50 507 arêtes).
+
+### Lecture : formes de requête et performances (phase 4, graphe complet)
+Mesuré sur le graphe dev complet (30 329 nœuds, 50 507 arêtes, 10 labels de nœuds, 20 d'arêtes),
+avec les index du chargeur. AGE traduit chaque motif en jointures SQL sur les tables de labels ;
+trois formes coûtent très cher :
+
+| Forme | Ce qu'AGE en fait | Effet mesuré |
+|---|---|---|
+| arête **sans direction** `(a)-[e]-(b)` | condition de jointure `(e.start_id = a.id AND e.end_id = b.id) OR (…inverse…)` : ni index ni hash join | un seul saut depuis le plus gros courtier : **plus de 60 s** (annulé) |
+| nœud **sans label** `(b)` | `Append` sur les 10 tables de nœuds | chaque `(b)` anonyme se compare à tous les nœuds |
+| chemin variable `MATCH p = (s:L)-[*1..h]-()` | la fonction `age_vle` trouve les chemins vite (≈ 0,1 s), puis le nœud d'arrivée anonyme est rattaché par boucle imbriquée à **tous** les nœuds, avec un filtre de fonction (`age_match_vle_terminal_edge`) | coût ≈ chemins × nœuds : 216 chemins = 6,5 millions de lignes rejetées, 1,5 à 2,4 s ; 3 772 chemins = 17 s |
+
+Ce qui marche :
+- **un label sur le nœud d'arrivée** d'un chemin variable : `(s:Expert)-[*1..1]-(c:Claim)`
+  passe de 2,4 s à 0,09 s ;
+- **le chemin écrit en entier**, labels, types et sens compris :
+  `(s:Expert)<-[:ASSESSED_BY]-(c:Claim)<-[:INVOLVED_IN]-(x:Person)` : 3 ms, contre 1 s pour
+  `(s:Expert)-[*2..2]-(x:Person)` (même résultat, 491 lignes) ;
+- pour explorer sans connaître les types (`make viz`), un parcours saut par saut, chaque saut
+  en **deux requêtes orientées** `(s)-[e]->(b)` et `(s)<-[e]-(b)` avec `WHERE id(s) IN $ids` :
+  1 à 4 s autour des nœuds les plus connectés, contre 2 à 18 s pour le chemin variable. Le
+  filtre `id(s) IN $ids` n'est pas indexable (il reconstruit chaque sommet), ce qui coûte
+  ≈ 0,5 s par requête : acceptable pour un outil d'exploration.

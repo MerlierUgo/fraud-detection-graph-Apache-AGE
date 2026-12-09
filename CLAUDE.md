@@ -53,7 +53,9 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
   type de nœud / d'arête dans `sql/graph/`, chaque colonne = une propriété), reconstruit en entier
   dans une transaction. Nœuds = entités résolues, jamais des mentions. Arêtes chargées avec
   `MATCH … WHERE a.key = r.src` (pas la forme map : nested loop). Index créés par le chargeur
-  (AGE n'en met aucun sur les labels). Dates = texte ISO. Les tests du graphe ne cherchent pas
+  (AGE n'en met aucun sur les labels). Dates = texte ISO. En lecture : arêtes orientées et
+  labels nommés (`-[e]-` = jointure en OR sans index ; nœud d'arrivée anonyme d'un `[*1..h]` =
+  comparé à tous les nœuds, voir `docs/age_notes.md`). Les tests du graphe ne cherchent pas
   les motifs de fraude (c'est la phase 5, côté utilisateur).
 - Rôles DB : `admin` (bootstrap, back-test), `datagen` (stg/truth/ext), `pipeline` (le reste + graphe).
 - Environnement : Windows + Docker Desktop. Fins de ligne LF (`.gitattributes`). Le Makefile
@@ -68,11 +70,11 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
 | 1 | Générateur synthétique, mocks RSR / Graydon / FRISS | Claude |
 | 2 | DDL Data Vault + business vault (fait) | Claude, **chaque choix justifié** dans `docs/data_vault.md` (choix utilisateur 2026-12-07 : découvrir d'abord la structure DV) |
 | 3 | Entity resolution | Claude : standardisation, adresses, blocking, clustering, véhicules, sociétés, évaluation (`docs/entity_resolution.md`) ; règles personnes `er/person_rules.py` aussi écrites par Claude à la demande explicite de l'utilisateur (2026-12-08), expliquées section 6 |
-| 4 | Chargement du graphe (`docs/graph_model.md`, décisions G1-G11). Livraison 1 faite (Person, Claim, Policy, Vehicle, Address) ; livraison 2 : Building, Company (garage = Company + REPAIRED_BY, choix utilisateur 2026-12-09), Broker, Expert, Application, POSSIBLY_SAME | Claude, revue utilisateur |
+| 4 | Chargement du graphe (`docs/graph_model.md`, décisions G1-G17) + `make viz`. Livraison 1 (Person, Claim, Policy, Vehicle, Address) acceptée ; livraison 2 faite le 2026-12-09, en relecture : Building, Company (garage = Company + REPAIRED_BY, choix utilisateur 2026-12-09), Broker (nœud à part + BROKER_COMPANY, G13, choix utilisateur 2026-12-09), Expert, Application, POSSIBLY_SAME | Claude, revue utilisateur |
 | 5 | Scénarios + scoring | utilisateur |
 | 6 | Jobs, runner UC4, K8s (kind), Airflow | Claude, **très expliqué** (zone faible de l'utilisateur) |
 | 7 | Streamlit | Claude |
 
 ## Commandes
-`make up | down | reset | psql | seed | vault | er | er-eval | graph | pipeline | app | test | test-unit | lint | fmt | install`
+`make up | down | reset | psql | seed | vault | er | er-eval | graph | viz | pipeline | app | test | test-unit | lint | fmt | install`
 (`make pipeline ARGS=--rebuild` après un `make seed` qui change de seed / profil)
