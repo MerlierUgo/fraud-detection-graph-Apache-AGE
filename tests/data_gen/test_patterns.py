@@ -65,6 +65,9 @@ def test_recurring_group(world):
             if p.role != "insured" and p.role != "driver"
         )
         assert sum(1 for n in counts.values() if n >= 2) >= 2
+        # every person listed really shows up: a party of a claim, or the front holding it
+        holders = {world.policies[c.policy_id].holder_id for c in claims}
+        assert set(rec.entity_ids["person"]) <= set(counts) | holders
 
 
 def test_quick_claim(world):
@@ -122,7 +125,7 @@ def test_intermediary_cluster_vs_large_brokers(world):
         assert len({c.garage_id for c in claims}) == 1
         assert len({c.expert_id for c in claims}) == 1
         assert first_year_rate(rec.entity_ids["broker"][0]) >= 0.5
-    for rec in _records(world, "LARGE_BROKER", kind="benign"):
+    for rec in _records(world, "LARGE_BROKER", kind="trap"):
         assert first_year_rate(rec.entity_ids["broker"][0]) < 0.3
 
 
@@ -171,7 +174,7 @@ def test_company_structures(world):
             if d.company_id in rec.entity_ids["company"]:
                 directors[d.person_id].add(d.company_id)
         assert max(len(v) for v in directors.values()) >= 3
-    for rec in _records(world, "HOLDING_GROUP", kind="benign"):  # look-alike: tree, no cycle
+    for rec in _records(world, "HOLDING_GROUP", kind="trap"):  # look-alike: tree, no cycle
         sub = {
             c: [o for o in owns[c] if o in rec.entity_ids["company"]]
             for c in rec.entity_ids["company"]
@@ -214,16 +217,16 @@ def test_bridge_person(world):
     ],
 )
 def test_benign_lookalikes_present(world, btype):
-    _records(world, btype, kind="benign")
+    _records(world, btype, kind="trap")
 
 
 def test_apartment_buildings_have_distinct_boxes(world):
-    for rec in _records(world, "APARTMENT_BUILDING", kind="benign"):
+    for rec in _records(world, "APARTMENT_BUILDING", kind="trap"):
         boxes = [world.addresses[a].box for a in rec.entity_ids["address"]]
         assert len(set(boxes)) == len(boxes)
 
 
 def test_leasing_cars_keep_their_plate(world):
-    for rec in _records(world, "LEASING_FLEET", kind="benign"):
+    for rec in _records(world, "LEASING_FLEET", kind="trap"):
         for vid in rec.entity_ids.get("vehicle", []):
             assert len(world.vehicles[vid].plates) == 1

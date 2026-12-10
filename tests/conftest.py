@@ -79,3 +79,30 @@ def er_run(vault):
     code = main([])
     assert code in (0, 2), f"er_resolve exited with {code}"
     return code
+
+
+@pytest.fixture(scope="session")
+def graph_run(er_run):
+    """Rebuild the graph once per session, on top of the ER run.
+
+    Session-wide: shared by tests/graph, tests/backtest and tests/scenarios.
+    """
+    from graph.__main__ import main
+
+    code = main([])
+    assert code in (0, 2), f"graph_load exited with {code}"
+    return code
+
+
+@pytest.fixture
+def graph_conn(graph_run) -> Iterator[psycopg.Connection]:
+    """AGE-ready PIPELINE connection on the freshly built graph (what scenarios use)."""
+    with age_session(Role.PIPELINE, autocommit=True) as c:
+        yield c
+
+
+@pytest.fixture
+def admin_conn(graph_run) -> Iterator[psycopg.Connection]:
+    """AGE-ready ADMIN connection: the only role that may read `truth` (back-test)."""
+    with age_session(Role.ADMIN, autocommit=True) as c:
+        yield c

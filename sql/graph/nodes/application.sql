@@ -1,7 +1,7 @@
 -- Application = one request for a policy in CRM_APPS (hub_application + current satellite):
--- accepted ones lead to a policy (BECAME), refused ones stay alone. declared_claims_5y is what
--- the applicant declared, not what the graph knows.
-SELECT h.application_id,
+-- accepted ones lead to a policy (RESULTED_IN), refused ones stay alone. declared_claims_5y
+-- is what the applicant declared, not what the graph knows.
+SELECT h.application_id AS application_number,
        s.application_date,
        s.product,
        s.declared_claims_5y,

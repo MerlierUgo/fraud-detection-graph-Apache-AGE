@@ -103,43 +103,48 @@ BCE avec / sans points, sans 0 initial, préfixe `BE`, téléphone en 5 formats.
 
 ## 6. Motifs de fraude injectés (`truth.injected_patterns`)
 
-| Famille | `pattern_type` | Ce qui est injecté | Ce qui le distingue d'un cas bénin |
+| Famille | `scenario_code` `pattern_type` | Ce qui est injecté | Ce qui le distingue d'un cas bénin |
 |---|---|---|---|
-| Entités répétées | `ADDR_SHARED` | 5 à 9 personnes sans lien s'enregistrent à **la même adresse** (même boîte), prennent une police, 3-4 déclarent | immeuble : boîtes différentes ; famille : même ménage |
-| | `VEHICLE_MULTI_CLAIM` | un même **VIN** assuré par 3-4 détenteurs successifs sans lien, sinistres à chaque fois, **nouvelle plaque** à chaque vente | leasing : même propriétaire (société), même plaque |
-| | `RECURRING_GROUP` | 3 à 5 personnes reviennent ensemble (tiers / témoin / passager) dans les sinistres d'assurés différents | — |
-| Timing et rôles | `QUICK_CLAIM` | vol / incendie 2 à 25 jours après la souscription, déclaré tout de suite | sinistre précoce honnête : isolé, type ordinaire |
-| | `REAPPLY_AFTER_REFUSAL` | refus ou résiliation par l'assureur, puis retour sous **identité altérée** (orthographe, prénom composé, date décalée, nouveau téléphone / e-mail, souvent autre adresse déclarée), `declared_claims_5y = 0`, puis sinistre | — |
-| | `ROLE_SWAP` | A assuré / B tiers, puis quelques mois plus tard B assuré / A tiers | — |
-| Position réseau | `INTERMEDIARY_CLUSTER` | petit courtier : 10-18 polices en quelques mois, ~80 % sinistrées dans les 8 mois, **un seul garage, un seul expert**, puis départ | gros courtier : volume élevé mais taux normal |
-| | `RSR_PROXIMITY` | personne fichée RSR, jamais assurée chez nous, à 1-2 sauts : conducteur, témoin, tiers ou cohabitant | client RSR sans activité suspecte |
-| Structure société | `DIRECTOR_OVERLAP` | 3-4 sociétés récentes, mêmes 1-2 dirigeants de paille, actionnariat en **chaîne** ; le garage du réseau répare les sinistres, un dirigeant conduit dans l'un d'eux | holding familiale : arbre, sociétés actives |
-| | `CIRCULAR_OWNERSHIP` | idem avec actionnariat **circulaire** (A → B → C → A) | |
-| Attributs société | `DISTRESSED_COMPANY` | société en difficulté (fonds propres négatifs, score de paiement < 25) au centre de 4-6 sinistres (garage ou flotte) | société en difficulté sans sinistre |
-| | `MICRO_COMPANY` | micro-société (0-1 salarié, créée quelques mois avant) au centre de sinistres | |
-| Graphe global | `BRIDGE_PERSON` | une personne (témoin / passager) relie **deux réseaux** de fraude distincts | — |
+| Entités répétées | SC03 `ADDR_SHARED` | 5 à 9 personnes sans lien s'enregistrent à **la même adresse** (même boîte), prennent une police, 3-4 déclarent | immeuble : boîtes différentes ; famille : même ménage |
+| | SC18 `VEHICLE_MULTI_CLAIM` | un même **VIN** assuré par 3-4 détenteurs successifs sans lien, sinistres à chaque fois, **nouvelle plaque** à chaque vente | leasing : même propriétaire (société), même plaque |
+| | SC02 `RECURRING_GROUP` | 3 à 5 personnes reviennent ensemble (tiers / témoin / passager) dans les sinistres d'assurés différents | — |
+| Timing et rôles | SC05 `QUICK_CLAIM` | vol / incendie 2 à 25 jours après la souscription, déclaré tout de suite | sinistre précoce honnête : isolé, type ordinaire |
+| | SC08 `REAPPLY_AFTER_REFUSAL` | refus ou résiliation par l'assureur, puis retour sous **identité altérée** (orthographe, prénom composé, date décalée, nouveau téléphone / e-mail, souvent autre adresse déclarée), `declared_claims_5y = 0`, puis sinistre | — |
+| | SC19 `ROLE_SWAP` | A assuré / B tiers, puis quelques mois plus tard B assuré / A tiers | — |
+| Position réseau | SC16 `INTERMEDIARY_CLUSTER` | petit courtier : 10-18 polices en quelques mois, ~80 % sinistrées dans les 8 mois, **un seul garage, un seul expert**, puis départ | gros courtier : volume élevé mais taux normal |
+| | SC06 `RSR_PROXIMITY` | personne fichée RSR, jamais assurée chez nous, à 1-2 sauts : conducteur, témoin, tiers ou cohabitant | client RSR sans activité suspecte |
+| Structure société | SC14 `DIRECTOR_OVERLAP` | 3-4 sociétés récentes, mêmes 1-2 dirigeants de paille, actionnariat en **chaîne** ; le garage du réseau répare les sinistres, un dirigeant conduit dans l'un d'eux | holding familiale : arbre, sociétés actives |
+| | SC11 `CIRCULAR_OWNERSHIP` | idem avec actionnariat **circulaire** (A → B → C → A) | |
+| Attributs société | SC15 `DISTRESSED_COMPANY` | société en difficulté (fonds propres négatifs, score de paiement < 25) au centre de 4-6 sinistres (garage ou flotte) | société en difficulté sans sinistre |
+| | SC01 `MICRO_COMPANY` | micro-société (0-1 salarié, créée quelques mois avant) au centre de sinistres | |
+| Graphe global | SC13 `BRIDGE_PERSON` | une personne (témoin / passager) relie **deux réseaux** de fraude distincts | — |
 
 Le signal « demande incohérente avec l'historique du graphe » est porté par
 `REAPPLY_AFTER_REFUSAL` : la demande déclare 0 sinistre alors que l'historique existe sous
 l'identité réelle.
 
-## 7. Faux positifs bénins (`truth.benign_patterns`)
+## 7. Pièges légitimes (`truth.legit_traps`)
 
 Chacun ressemble à la version naïve d'un scénario, pour que « même X ⇒ suspect » ne suffise pas.
+Chaque piège et chaque motif injecté porte le **code du scénario** qu'il illustre (`scenario_code`,
+SC01 à SC19b). La correspondance est déclarée en un seul endroit, `data_gen/scenario_codes.py`.
+Un vrai positif de `injected_patterns` doit être trouvé par son scénario ; un piège de
+`legit_traps` portant le même code ne doit pas l'être.
 Exemple mesuré (profil dev, seed 42) : la règle « au moins 3 ménages à la même rue + numéro + boîte »
 donne ~90 alertes, dont une seule sur de la vraie fraude `ADDR_SHARED` :
 
-| `benign_type` | Ressemble à | Différence réelle |
+| `pattern_type` (piège) | Ressemble à | Différence réelle |
 |---|---|---|
-| `APARTMENT_BUILDING` | `ADDR_SHARED` | même rue + numéro, **boîtes différentes**, vrais ménages (mais la boîte est souvent oubliée à la saisie) |
-| `COLOCATION` | `ADDR_SHARED` | 3-4 jeunes adultes sans lien, **même boîte**, mais emménagements dispersés et peu de sinistres |
-| `LARGE_HOUSEHOLD` | `ADDR_SHARED`, `RECURRING_GROUP` | famille de 5 ou plus, même ménage |
-| `LEASING_FLEET` | `VEHICLE_MULTI_CLAIM` | conducteurs successifs d'une voiture de société, même plaque |
-| `LARGE_BROKER`, `LARGE_GARAGE` | `INTERMEDIARY_CLUSTER` | gros volume, taux de sinistres normal |
-| `HOLDING_GROUP` | `DIRECTOR_OVERLAP` | holding → filiales, dirigeants familiaux, arbre sans cycle |
-| `DISTRESSED_NO_CLAIMS` | `DISTRESSED_COMPANY` | aucun sinistre autour |
-| `RSR_NO_ACTIVITY` | `RSR_PROXIMITY` | client fiché RSR, rien de suspect |
-| `EARLY_CLAIM_HONEST` | `QUICK_CLAIM` | sinistre ordinaire peu après la souscription |
+| `APARTMENT_BUILDING` | SC03 `ADDR_SHARED` | même rue + numéro, **boîtes différentes**, vrais ménages (mais la boîte est souvent oubliée à la saisie) |
+| `COLOCATION` | SC03 `ADDR_SHARED` | 3-4 jeunes adultes sans lien, **même boîte**, mais emménagements dispersés et peu de sinistres |
+| `LARGE_HOUSEHOLD` | SC03 `ADDR_SHARED` | famille de 5 ou plus, même ménage |
+| `LEASING_FLEET` | SC18 `VEHICLE_MULTI_CLAIM` | conducteurs successifs d'une voiture de société, même plaque |
+| `LARGE_BROKER` | SC16 `INTERMEDIARY_CLUSTER` | gros volume, taux de sinistres normal |
+| `LARGE_GARAGE` | SC02 `RECURRING_GROUP` | garage présent sur beaucoup de sinistres, volume normal |
+| `HOLDING_GROUP` | SC11 `CIRCULAR_OWNERSHIP` | holding → filiales, dirigeants familiaux, arbre sans cycle |
+| `DISTRESSED_NO_CLAIMS` | SC15 `DISTRESSED_COMPANY` | aucun sinistre autour |
+| `RSR_NO_ACTIVITY` | SC06 `RSR_PROXIMITY` | client fiché RSR, rien de suspect |
+| `EARLY_CLAIM_HONEST` | SC05 `QUICK_CLAIM` | sinistre ordinaire peu après la souscription |
 
 ## 8. Mocks externes (`ext`)
 
@@ -156,7 +161,7 @@ donne ~90 alertes, dont une seule sur de la vraie fraude `ADDR_SHARED` :
 
 | Table | Usage |
 |---|---|
-| `injected_patterns`, `benign_patterns` | back-test du scoring (phase 5) |
+| `injected_patterns`, `legit_traps` | back-test des scénarios (phase 5) et `make check-data` ; clé `scenario_code` |
 | `claim_label` | sinistre frauduleux ou non, motifs associés |
 | `entity_map` | enregistrement source (+ version pour les adresses) → entité golden : **évaluation de l'ER** (phase 3) |
 | `golden_person`, `golden_address`, `golden_vehicle`, `golden_company` | entités propres |

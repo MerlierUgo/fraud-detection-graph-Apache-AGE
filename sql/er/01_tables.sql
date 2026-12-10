@@ -182,6 +182,9 @@ CREATE INDEX vehicle_xref_vehicle ON er.vehicle_xref (vehicle_id);
 CREATE TABLE er.company (
     company_hk  char(32)  PRIMARY KEY,
     bce         text      NOT NULL,
+    -- display form of the v2 spec (0xxx.xxx.xxx): the LegalParty key in the graph
+    bce_number  text      GENERATED ALWAYS AS
+                    (substr(bce, 1, 4) || '.' || substr(bce, 5, 3) || '.' || substr(bce, 8, 3)) STORED,
     name        text,
     name_std    text,
     building_id char(32)                    -- registered office

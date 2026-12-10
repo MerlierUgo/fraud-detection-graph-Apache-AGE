@@ -1,4 +1,4 @@
--- (Application)-[:BECAME]->(Policy): an accepted application and the policy it created.
+-- (Application)-[:RESULTED_IN]->(Policy): an accepted application and the policy it created.
 -- Refused applications have no such edge (no link row, D5).
 SELECT DISTINCT h.application_id AS src,
                 p.policy_number  AS dst

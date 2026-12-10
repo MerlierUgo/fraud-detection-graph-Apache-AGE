@@ -1,11 +1,15 @@
 # Graphe de fraude AGE (phase 4)
 
-Ce document décrit le graphe `fraud_graph` et **justifie chaque choix** (décisions G1 à G17).
+Ce document décrit le graphe `fraud_graph` et **justifie chaque choix** (décisions G1 à G18).
 La phase 4 a été livrée en deux fois :
 - **livraison 1** (G1 à G11) : le cœur sinistre, c'est-à-dire personnes, sinistres, polices,
   véhicules et logements ;
 - **livraison 2** (G12 à G17) : bâtiments, sociétés et garages, courtiers, experts, demandes
   CRM, et paires ER « à revoir ».
+
+Puis la **v2** (IARD entreprises, 19 scénarios, `PROMPT_POC_v2_scenarios.md`) l'étend par lots.
+Le lot 0 a adopté le **vocabulaire de la spec** (G18) : `LegalParty`, `SUBSIDIARY_OF`,
+`PLACED`, `RESULTED_IN`, `CONCERNS_VEHICLE`, rôles `claimant`, `expert`, `repairer`.
 
 ```
 make graph      # reconstruit le graphe (≈ 12 s sur le jeu dev)
@@ -39,98 +43,101 @@ n'y a d'ailleurs aucun droit. Un test vérifie aussi qu'aucun fichier de `sql/gr
 
 ## 2. Le modèle
 
-Le cœur sinistre (livraison 1) :
+```mermaid
+flowchart LR
+    Person -- "INVOLVED_IN {role}" --> Claim
+    LegalParty -- "INVOLVED_IN {role: repairer, method}" --> Claim
+    Claim -- ON_POLICY --> Policy
+    Person -- HOLDS --> Policy
+    LegalParty -- HOLDS --> Policy
+    Policy -- COVERS --> Vehicle
+    Claim -- "CONCERNS_VEHICLE {role}" --> Vehicle
+    Person -- "LIVES_AT {since, until}" --> Address
+    Person -- "LIVES_AT (boîte inconnue)" --> Building
+    Policy -- "RISK_AT {since, until}" --> Address
+    Policy -- "RISK_AT (boîte inconnue)" --> Building
+    Address -- IN_BUILDING --> Building
+    LegalParty -- "REGISTERED_AT {since, until}" --> Address
+    Person -- "DIRECTOR_OF {mandate, since}" --> LegalParty
+    LegalParty -- "SUBSIDIARY_OF {pct}" --> LegalParty
+    Broker -- PLACED --> Policy
+    Broker -- BROKER_COMPANY --> LegalParty
+    Person -- APPLIED --> Application
+    Application -- FOR_VEHICLE --> Vehicle
+    Application -- VIA_BROKER --> Broker
+    Application -- RESULTED_IN --> Policy
+    Person -- "POSSIBLY_SAME {score, n_pairs, reasons}" --> Person
+```
 
-```
-(Person) ──HOLDS──────────────────► (Policy) ──COVERS──────────────────► (Vehicle)
-(Person) ──INVOLVED_IN {role}─────► (Claim)  ──ON_POLICY───────────────► (Policy)
-                                    (Claim)  ──INVOLVES_VEHICLE {role}─► (Vehicle)
-(Person) ──LIVES_AT {since,until}─► (Address) ◄──RISK_AT {since,until}── (Policy)
-```
-
-Autour (livraison 2) :
-
-```
-(Address) ──IN_BUILDING──► (Building) ◄──LIVES_AT / RISK_AT── (Person / Policy)   boîte inconnue
-(Company) ──HOLDS────────► (Policy)                                               société preneuse
-(Claim)   ──REPAIRED_BY {method}──► (Company)      (Claim) ──ASSESSED_BY──► (Expert)
-(Policy)  ──SOLD_BY──► (Broker) ──BROKER_COMPANY──► (Company) ──REGISTERED_AT──► (Address)
-(Person)  ──DIRECTOR_OF {role, start_date}──► (Company)
-(Person / Company) ──OWNS {pct}──► (Company)
-(Person)  ──APPLIED──► (Application) ──FOR_VEHICLE──► (Vehicle)
-                       (Application) ──VIA_BROKER───► (Broker)
-                       (Application) ──BECAME───────► (Policy)                    demande acceptée
-(Person)  ──POSSIBLY_SAME {score, n_pairs, reasons}── (Person)                    doute de l'ER
-```
+Rôles de `INVOLVED_IN` : `claimant` (l'assuré qui déclare), `driver`, `third_party`,
+`witness`, `passenger`, `expert` (un `Person` de clé `EXP-…`), `repairer` (un `LegalParty`).
+Les lots suivants de la v2 ajouteront `InsuredEntity`, `LossEvent` et leurs arêtes (`COVERS`
+vers un bien, `LOCATED_AT`, `OCCURRED_AT`, `PART_OF`).
 
 ### Nœuds
 
 | Label | Clé | Source | Propriétés |
 |---|---|---|---|
-| `Person` | `person_id` | `er.person` | `first_name`, `last_name`, `birth_date`, `n_mentions`, `domains` (systèmes qui la connaissent), `rsr_listed`, `rsr_registration_date` |
-| `Claim` | `claim_number` | `hub_claim` + `sat_claim_cl_current` + `sat_claim_friss_current` | `incident_type`, `occurrence_date`, `report_date`, `occurrence_postcode`, `amount_claimed`, `amount_paid`, `severity`, `status`, `closing_date`, `friss_score`, `friss_alerts` (liste) |
-| `Policy` | `policy_number` | `hub_policy` + `sat_policy_pa_current` | `product`, `start_date`, `end_date`, `status`, `termination_reason`, `annual_premium` |
+| `Person` | `person_id` | `er.person` + `er.expert` (clé `EXP-…`, G13) | `first_name`, `last_name`, `birth_date`, `n_mentions`, `domains` (systèmes qui la connaissent ; `EXPERT` pour un expert), `rsr_listed`, `rsr_registration_date` |
+| `Claim` | `claim_number` | `hub_claim` + `sat_claim_cl_current` + `sat_claim_friss_current` | `incident_type`, `loss_date`, `report_date`, `occurrence_postcode`, `amount_claimed`, `amount_paid`, `severity`, `status`, `closing_date`, `friss_score`, `friss_alerts` (liste) |
+| `Policy` | `policy_number` | `hub_policy` + `sat_policy_pa_current` | `product`, `inception_date`, `end_date`, `status`, `cancellation_reason`, `annual_premium` |
 | `Vehicle` | `vehicle_id` | `er.vehicle` | `vin`, `plates` (liste), `make`, `model`, `n_mentions` |
 | `Address` | `address_id` | `er.address` + `er.building` | `label`, `box`, `building_id`, `postcode`, `building_units`, `n_mentions` |
 | `Building` | `building_id` | `er.building` | `label` (le plus fréquent de ses logements), `postcode`, `house_number`, `n_units` (boîtes distinctes vues ; 0 = maison sans boîte), `n_mentions` |
-| `Company` | `bce` | `er.company` + `sat_company_graydon_current` | `name`, `legal_form`, `nace_code`, `nace_label`, `founding_date`, `employees`, `equity_eur`, `payment_score`, `status` |
+| `LegalParty` | `bce_number` (`0xxx.xxx.xxx`) | `er.company` + `sat_company_graydon_current` | `name`, `legal_form`, `nace_code`, `nace_label`, `founded_date`, `employees`, `equity_eur`, `payment_score`, `status` |
 | `Broker` | `broker_code` | `hub_broker` + `sat_broker_pa_current` | `broker_name`, `fsma_number` |
-| `Expert` | `expert_id` | `er.expert` | `label` (une orthographe lisible), `name_key` (`NOM\|initiale`) |
-| `Application` | `application_id` | `hub_application` + `sat_application_crm_current` | `application_date`, `product`, `declared_claims_5y`, `status`, `decision_date`, `decision_reason` |
+| `Application` | `application_number` | `hub_application` + `sat_application_crm_current` | `application_date`, `product`, `declared_claims_5y`, `status`, `decision_date`, `decision_reason` |
 
 ### Arêtes
 
 | Label | De → vers | Source | Propriétés |
 |---|---|---|---|
-| `INVOLVED_IN` | Person → Claim | `link_claim_party` × `er.person_xref` | `role` : insured, driver, third_party, witness, passenger |
+| `INVOLVED_IN` | Person → Claim | `link_claim_party` × `er.person_xref`, et `er.claim_expert` | `role` : claimant, driver, third_party, witness, passenger, expert |
+| `INVOLVED_IN` | LegalParty → Claim | `er.claim_garage` (G9) | `role` : repairer ; `method` : `bce` (saisie) ou `name` (nom unique chez Graydon) |
 | `ON_POLICY` | Claim → Policy | `link_claim_policy` | |
 | `HOLDS` | Person → Policy | `link_policy_holder` × `er.person_xref` | |
+| `HOLDS` | LegalParty → Policy | `link_policy_holder` × `link_party_company` | |
 | `COVERS` | Policy → Vehicle | `link_policy_vehicle` × `er.vehicle_xref` | |
-| `INVOLVES_VEHICLE` | Claim → Vehicle | `link_claim_vehicle` × `er.vehicle_xref` | `role` : insured, third_party |
+| `CONCERNS_VEHICLE` | Claim → Vehicle | `link_claim_vehicle` × `er.vehicle_xref` | `role` : claimant, third_party |
 | `LIVES_AT` | Person → Address | `er.address_mention` agrégé | `since`, `until`, `sources`, `n_mentions` |
 | `RISK_AT` | Policy → Address | `er.address_mention` (`sat_policy_pa`) agrégé | `since`, `until` |
 | `IN_BUILDING` | Address → Building | `er.address` | |
 | `LIVES_AT` | Person → Building | mentions sans boîte connue (G12) | comme vers Address |
 | `RISK_AT` | Policy → Building | idem | `since`, `until` |
-| `HOLDS` | Company → Policy | `link_policy_holder` × `link_party_company` | |
-| `REPAIRED_BY` | Claim → Company | `er.claim_garage` (G9) | `method` : `bce` (saisie) ou `name` (nom unique chez Graydon) |
-| `REGISTERED_AT` | Company → Address | `er.address_mention` (`sat_company_graydon`) agrégé | `since`, `until` |
-| `DIRECTOR_OF` | Person → Company | `link_company_director` × `er.person_xref` (G16) | `role`, `start_date` |
-| `OWNS` | Person → Company, Company → Company | `link_company_owner_*` (G16) | `pct` |
-| `ASSESSED_BY` | Claim → Expert | `er.claim_expert` | |
-| `SOLD_BY` | Policy → Broker | `link_policy_broker` | |
-| `BROKER_COMPANY` | Broker → Company | `link_broker_company` (G13) | |
+| `REGISTERED_AT` | LegalParty → Address | `er.address_mention` (`sat_company_graydon`) agrégé | `since`, `until` |
+| `DIRECTOR_OF` | Person → LegalParty | `link_company_director` × `er.person_xref` (G16) | `mandate`, `since` |
+| `SUBSIDIARY_OF` | LegalParty → LegalParty | `link_company_owner_company` (G16) | `pct` |
+| `PLACED` | Broker → Policy | `link_policy_broker` | |
+| `BROKER_COMPANY` | Broker → LegalParty | `link_broker_company` (G13) | |
 | `APPLIED` | Person → Application | `link_application_party` × `er.person_xref` (G17) | |
 | `FOR_VEHICLE` | Application → Vehicle | `link_application_vehicle` × `er.vehicle_xref` | |
 | `VIA_BROKER` | Application → Broker | `link_application_broker` | |
-| `BECAME` | Application → Policy | `link_application_policy` (demandes acceptées) | |
+| `RESULTED_IN` | Application → Policy | `link_application_policy` (demandes acceptées) | |
 | `POSSIBLY_SAME` | Person → Person | `er.person_match` en `review` (G14) | `score` (max), `n_pairs`, `reasons` |
 
 ### Volumes (jeu dev, seed 42)
 
-30 329 nœuds et 50 507 arêtes, chargés en ≈ 12 s.
+30 329 nœuds et 50 310 arêtes, chargés en ≈ 12 s (après le lot 0 de la v2).
 
 | Nœuds | | Arêtes | |
 |---|---|---|---|
-| Person | 5 721 | INVOLVED_IN | 4 475 |
+| Person | 5 727 (dont 6 experts) | INVOLVED_IN | 6 642 (5 436 personnes, dont 961 `expert`, + 1 206 `repairer`) |
 | Claim | 2 005 | ON_POLICY | 2 005 |
 | Policy | 6 605 | HOLDS | 6 605 (6 450 personnes + 155 sociétés) |
 | Vehicle | 4 786 | COVERS | 4 385 |
-| Address | 4 463 | INVOLVES_VEHICLE | 2 174 |
+| Address | 4 463 | CONCERNS_VEHICLE | 2 174 |
 | Building | 3 726 | LIVES_AT | 5 891 (5 535 → Address + 356 → Building) |
-| Company | 170 | RISK_AT | 2 220 (2 169 → Address + 51 → Building) |
+| LegalParty | 170 | RISK_AT | 2 220 (2 169 → Address + 51 → Building) |
 | Broker | 43 | IN_BUILDING | 4 463 |
-| Expert | 6 | REPAIRED_BY | 1 206 (1 016 par BCE + 190 par nom) |
 | Application | 2 804 | REGISTERED_AT | 170 |
 | | | DIRECTOR_OF | 240 |
-| | | OWNS | 215 (197 personnes + 18 sociétés) |
-| | | ASSESSED_BY | 961 |
-| | | SOLD_BY | 5 576 |
+| | | SUBSIDIARY_OF | 18 |
+| | | PLACED | 5 576 |
 | | | BROKER_COMPANY | 43 |
 | | | APPLIED | 2 804 |
 | | | FOR_VEHICLE | 1 706 |
 | | | VIA_BROKER | 2 370 |
-| | | BECAME | 2 646 |
+| | | RESULTED_IN | 2 646 |
 | | | POSSIBLY_SAME | 352 |
 
 Chaque police a exactement un preneur, personne ou société ; chaque logement est dans
@@ -169,7 +176,7 @@ d'`EdgeSpec`. [graph/load.py](../graph/load.py) sait **comment** le charger.
   colonne : le code ne change pas.
 - Une arête renvoie d'abord `src` et `dst`, les clés de ses deux extrémités.
 - Un même label d'arête peut avoir **plusieurs spécifications**, une par couple de labels. Par
-  exemple, `HOLDS` part de Person ou de Company, `LIVES_AT` arrive sur Address ou Building.
+  exemple, `HOLDS` part de Person ou de LegalParty, `LIVES_AT` arrive sur Address ou Building.
 - Le texte Cypher est fabriqué à partir de ce modèle **statique**. Labels, clés et noms de
   colonnes sont validés par `core.db.check_identifier`. **Toutes les valeurs** passent par le
   paramètre `$rows` ; aucune n'est interpolée dans le texte (règle CLAUDE.md).
@@ -190,9 +197,9 @@ On a un nœud `Person` par cluster ER, et non un nœud par fiche source (12 627 
 
 | Label | Clé | Stable d'un run à l'autre ? |
 |---|---|---|
-| Claim, Policy, Application | numéro métier (`claim_number`, `policy_number`, `application_id`) | oui |
-| Company, Broker | numéro BCE normalisé, code courtier | oui |
-| Building, Expert | md5 d'une clé déterministe (code postal + rue + numéro ; `NOM\|initiale`) | oui, tant que la standardisation ne change pas |
+| Claim, Policy, Application | numéro métier (`claim_number`, `policy_number`, `application_number`) | oui |
+| LegalParty, Broker | numéro BCE normalisé (affiché `0xxx.xxx.xxx`), code courtier | oui |
+| Building, expert (`Person` de clé `EXP-` + md5 de `NOM\|initiale`) | md5 d'une clé déterministe (code postal + rue + numéro ; `NOM\|initiale`) | oui, tant que la standardisation ne change pas |
 | Person, Vehicle, Address | identifiant ER (md5 du plus petit membre) | non : il change si deux clusters fusionnent (E12) |
 
 Une clé instable n'est pas un problème, car le graphe est reconstruit à chaque fois (G1). Il
@@ -215,7 +222,7 @@ Aucun nœud n'est créé pour une clé absente (pas de clé zéro, D5) : pas de 
   à jour. Elle peut garder `until = NULL` alors que la personne a déménagé depuis. La propriété
   `sources` dit d'où vient l'information.
 - **agtype n'a pas de type date** : les dates sont des chaînes `AAAA-MM-JJ`. L'ordre
-  alphabétique est l'ordre chronologique, donc `c.occurrence_date >= '2025-01-01'` fonctionne.
+  alphabétique est l'ordre chronologique, donc `c.loss_date >= '2025-01-01'` fonctionne.
   La fonction `date()` n'existe pas dans AGE 1.6 (vérifié), et `duration.between()` non plus.
   Un écart **en jours** se calcule donc hors du Cypher, en SQL autour de `cypher()` ou en
   Python.
@@ -262,14 +269,17 @@ On écrit `INVOLVED_IN {role: 'witness'}` et non `WITNESS_IN`.
 - Une même personne peut avoir deux rôles dans un même sinistre (preneur et conducteur) : ce
   sont alors **deux arêtes**.
 
-### G9. Un garage est une société
+### G9. Un garage est une société, partie au sinistre
 
-Choix validé avec toi : un garage est un nœud `Company`, relié au sinistre par
-`(Claim)-[:REPAIRED_BY]->(Company)`. Il n'y a pas de label `Garage`.
+Choix validé avec toi : un garage est un nœud `LegalParty`. Depuis la v2 (G18), il est relié au
+sinistre comme toute partie : `(LegalParty)-[:INVOLVED_IN {role: 'repairer', method}]->(Claim)`
+(avant : `(Claim)-[:REPAIRED_BY]->(Company)`). Il n'y a pas de label `Garage`.
 
 - AGE n'accepte qu'un seul label par nœud.
-- Avec deux nœuds pour un même numéro BCE, les dirigeants du garage (motif DIRECTOR_OVERLAP) ne
-  seraient pas reliés à ses réparations.
+- Avec deux nœuds pour un même numéro BCE, les dirigeants du garage (SC14, administrateurs
+  communs) ne seraient pas reliés à ses réparations.
+- Avec `INVOLVED_IN`, « toutes les parties d'un sinistre » couvre aussi le garage et l'expert ;
+  attention au sens : le garage est au départ de l'arête, comme une personne.
 
 ### G10. Listes et valeurs absentes
 
@@ -289,6 +299,7 @@ Choix validé avec toi : un garage est un nœud `Company`, relié au sinistre pa
 | Adresse du courtier dans POLICY_ADMIN (`sat_broker_pa`) | redondante : la société du courtier a son siège (`REGISTERED_AT`, Graydon) |
 | `REGISTERED_AT` vers un bâtiment | aucune adresse Graydon sans logement connu dans les données ; à ajouter si le cas apparaît |
 | Compteurs d'activité (`er.expert.n_claims`) | le graphe y répond lui-même (G15) |
+| Actionnaires personnes (`link_company_owner_person`) | absents de la spec v2 : une personne est reliée à une société par `DIRECTOR_OF` seulement (G16). Restent dans le vault |
 
 ### G12. Deux niveaux d'adresse : le logement et le bâtiment
 
@@ -307,16 +318,30 @@ le **logement** (bâtiment + boîte). Le graphe garde les deux.
 - `LIVES_AT` arrive donc sur deux labels. Pour un logement précis, on écrit `(:Address)` ; pour
   tout ce qui touche un bâtiment, on combine les deux chemins.
 
-### G13. Un courtier est un nœud à part, relié à sa société
+### G13. Un courtier est un nœud à part ; un expert est une personne
 
-`(Broker)-[:BROKER_COMPANY]->(Company)`, alors qu'un garage **est** une `Company` (G9).
+`(Broker)-[:BROKER_COMPANY]->(LegalParty)`, alors qu'un garage **est** un `LegalParty` (G9).
 
 - La différence : un courtier a **sa propre clé métier** dans le vault (`hub_broker`, code
   courtier de POLICY_ADMIN) et ses propres attributs (n° FSMA). Un garage n'a que du texte libre
   dans CLAIMS_SYS (D4) : rien qui mérite un nœud à lui.
-- Les dirigeants et actionnaires de la société du courtier restent atteignables, avec un saut de
-  plus : `(:Broker)-[:BROKER_COMPANY]->(:Company)<-[:DIRECTOR_OF]-(:Person)`.
-- Choix validé avec toi (2026-12-09) : le courtier reste un nœud à part.
+- AGE n'accepte qu'un seul label par nœud : une société qui est aussi courtier ne peut pas être
+  `LegalParty` et `Broker` à la fois. D'où deux nœuds reliés.
+- Les dirigeants de la société du courtier restent atteignables, avec un saut de plus :
+  `(:Broker)-[:BROKER_COMPANY]->(:LegalParty)<-[:DIRECTOR_OF]-(:Person)`.
+- Choix validé avec toi (2026-12-09) : le courtier reste un nœud à part. Confirmé pour la v2,
+  où la spec demande la même chose.
+
+**Experts (révisé en v2, G18).** Le nœud `Expert` a disparu : un expert est un `Person`, relié
+par `(Person)-[:INVOLVED_IN {role: 'expert'}]->(Claim)` (avant : `ASSESSED_BY`).
+
+- Sa clé est `EXP-` + l'identifiant ER de l'expert (`er.expert`). Le préfixe garantit qu'elle ne
+  croise jamais un `person_id` de l'ER, avec qui elle partage l'index unique de `Person` (G6) ;
+  `test_person_keys_do_not_collide_with_experts` le vérifie.
+- `domains = ['EXPERT']` le distingue d'un client. Ses noms viennent de la clé `NOM|initiale` :
+  `first_name` n'est que l'initiale, CLAIMS_SYS ne donnant presque jamais le prénom complet.
+- Un expert n'est **pas** fusionné avec une personne cliente qui porterait le même nom : rien
+  dans les sources ne permet de l'affirmer.
 
 ### G14. `POSSIBLY_SAME` : les hésitations de l'ER deviennent des arêtes
 
@@ -336,7 +361,7 @@ L'arête garde ce doute visible au lieu de le perdre.
 ### G15. Pas de compteurs calculés d'avance dans les nœuds
 
 `er.expert.n_claims` (nombre de sinistres de l'expert) n'est **pas** copié sur le nœud
-`Expert` : le graphe y répond par une requête, et compter, comparer, trouver ce qui sort de
+de l'expert : le graphe y répond par une requête, et compter, comparer, trouver ce qui sort de
 l'ordinaire, c'est le travail des scénarios (phase 5). Un compteur figé dans le nœud serait en
 plus une deuxième vérité à garder cohérente.
 
@@ -345,30 +370,66 @@ comment l'ER a construit le nœud et ne se retrouvent pas par une requête sur l
 `Address.building_id`, `postcode` et `building_units` (livraison 1) sont désormais redondants
 avec le nœud `Building` : on pourra les retirer si tu le souhaites.
 
-### G16. Sociétés : dirigeants et actionnaires (Graydon)
+### G16. Sociétés : dirigeants et sociétés mères (Graydon)
 
-- `(Person)-[:DIRECTOR_OF {role, start_date}]->(Company)` : une arête par (personne, société,
-  rôle) ; si deux fiches de dirigeant donnent la même personne, on garde la date de début la plus
-  ancienne. Les rôles sont ceux de Graydon (`gérant`, `administrateur`, `administrateur délégué`).
-- `(Person)-[:OWNS {pct}]->(Company)` et `(Company)-[:OWNS {pct}]->(Company)` : **du
-  propriétaire vers la société détenue**. Dans le vault, `link_company_owner_company` nomme
-  `owner_company_hk` l'actionnaire et `company_hk` la société détenue (vérifié dans le DDL).
-  Une arête par paire, avec le **plus grand** pourcentage vu (pas la somme : deux fiches d'un
-  même actionnaire ne doublent pas sa part).
-- Les dirigeants et actionnaires personnes sont des `Person` résolues comme les autres
-  (100 % trouvés dans `er.person_xref`) : la même personne peut être dirigeant, conducteur et
-  témoin, et c'est le même nœud.
+- `(Person)-[:DIRECTOR_OF {mandate, since}]->(LegalParty)` : une arête par (personne, société,
+  mandat) ; si deux fiches de dirigeant donnent la même personne, on garde la date de début la
+  plus ancienne. Les mandats sont ceux de Graydon (`gérant`, `administrateur`, `administrateur
+  délégué`). `until` arrive au lot 1 de la v2, avec les mandats datés.
+- `(LegalParty)-[:SUBSIDIARY_OF {pct}]->(LegalParty)` : **de la filiale vers la mère** (v2 ;
+  avant : `OWNS`, de l'actionnaire vers la société détenue, donc dans l'autre sens). Dans le
+  vault, `link_company_owner_company` nomme `owner_company_hk` l'actionnaire (la mère) et
+  `company_hk` la société détenue (vérifié dans le DDL). Une arête par paire, avec le **plus
+  grand** pourcentage vu (pas la somme : deux fiches d'un même actionnaire ne doublent pas sa
+  part).
+- Les **actionnaires personnes** ne sont plus dans le graphe (spec v2) ; ils restent dans le
+  vault. À rediscuter si un scénario en a besoin.
+- Les dirigeants sont des `Person` résolues comme les autres (100 % trouvés dans
+  `er.person_xref`) : la même personne peut être dirigeant, conducteur et témoin, et c'est le
+  même nœud.
 
 ### G17. Les demandes CRM
 
 - `(Person)-[:APPLIED]->(Application)` : le demandeur, résolu par l'ER. Une demande faite sous
   une identité **altérée** peut aboutir à une autre `Person` que la personne d'origine ; quand
   les règles ont hésité, les deux sont reliées par `POSSIBLY_SAME` (G14).
-- `(Application)-[:BECAME]->(Policy)` pour une demande acceptée ; une demande refusée reste sans
+- `(Application)-[:RESULTED_IN]->(Policy)` pour une demande acceptée ; une demande refusée reste sans
   police.
 - `declared_claims_5y` est **ce que le demandeur a déclaré**, pas ce que le graphe sait : la
   comparaison des deux est un scénario (phase 5).
 - `FOR_VEHICLE` et `VIA_BROKER` relient la demande au véhicule et au courtier.
+
+### G18. Vocabulaire de la spec v2 (lot 0, 2026-12-10)
+
+Choix validé avec toi : le graphe parle le vocabulaire de `PROMPT_POC_v2_scenarios.md`, pour que
+tes scénarios s'écrivent avec les mots de la spec.
+
+| Avant (phase 4) | Après (v2) |
+|---|---|
+| `Company {bce}` | `LegalParty {bce_number}` au format `0xxx.xxx.xxx` (colonne générée de `er.company`) |
+| `Company.founding_date` | `LegalParty.founded_date` |
+| `(Person / Company)-[:OWNS]->(Company)` | `(LegalParty)-[:SUBSIDIARY_OF]->(LegalParty)`, sens inversé (G16) |
+| `(Policy)-[:SOLD_BY]->(Broker)` | `(Broker)-[:PLACED]->(Policy)`, sens inversé |
+| `(Application)-[:BECAME]->(Policy)` | `(Application)-[:RESULTED_IN]->(Policy)` |
+| `INVOLVES_VEHICLE` | `CONCERNS_VEHICLE` |
+| `(Claim)-[:REPAIRED_BY]->(Company)` | `(LegalParty)-[:INVOLVED_IN {role: 'repairer'}]->(Claim)` (G9) |
+| `Expert`, `(Claim)-[:ASSESSED_BY]->(Expert)` | `Person` `EXP-…`, `INVOLVED_IN {role: 'expert'}` (G13) |
+| rôle `insured` | rôle `claimant` |
+| `Policy.start_date`, `termination_reason` | `inception_date`, `cancellation_reason` |
+| `Claim.occurrence_date` | `loss_date` |
+| `Application.application_id` | `application_number` |
+
+- Le renommage se fait **dans le graphe seulement** (`sql/graph/`). Les systèmes sources gardent
+  leur vocabulaire : CLAIMS_SYS dit toujours `insured`, le vault aussi. C'est le rôle d'une couche
+  de présentation que de parler la langue métier.
+- Ton tuto (`sql/test/tuto_cypher_age.sql`) n'utilisait qu'un de ces noms : le rôle `insured`, à
+  la solution de l'Ex 5.4. Tu as choisi de l'adapter toi-même. `tests/graph/test_tuto_compat.py`
+  rejoue ses requêtes ancrées et exige des résultats **non vides** (AGE ne signale pas une
+  propriété renommée : il renvoie zéro ligne).
+- **Effet des experts devenus `Person`** sur les comptages « par personne » : les 6 experts ont
+  chacun de 81 à 216 sinistres. Sans filtre, ils occupent les 6 premières places du top 10 de
+  l'étape 5a du tuto, et 14 des 20 premières paires de l'étape 7a. Pour ne garder que les
+  parties au sinistre : `WHERE NOT 'EXPERT' IN p.domains` (ou filtrer sur `r.role`).
 
 ---
 
@@ -414,7 +475,8 @@ Pièges AGE utiles pour la phase 5 :
     regarde qu'une table ;
   - dans `MATCH p = (s)-[*1..3]-()`, le parcours lui-même est rapide, mais AGE rattache le nœud
     d'arrivée anonyme à **tous** les nœuds du graphe, chemin par chemin : le coût vaut à peu près
-    chemins × nœuds. Depuis l'expert le plus chargé :
+    chemins × nœuds. Depuis l'expert le plus chargé (mesuré en phase 4, quand l'expert était
+    un nœud `Expert` relié par `ASSESSED_BY`) :
 
     | Requête | Résultat | Temps |
     |---|---|---|
@@ -437,8 +499,8 @@ vis-network embarqué : aucun accès réseau, s'ouvre hors ligne).
 make viz ARGS="--claim CL-2023-000012"               # 2 sauts par défaut
 make viz ARGS="--claim CL-2023-000012 --hops 3 --open"
 make viz ARGS="--person <person_id> --hops 2"        # une option par label : --person, --claim,
-make viz ARGS="--company 0217095995"                 # --policy, --vehicle, --address, --building,
-                                                     # --company, --broker, --expert, --application
+make viz ARGS="--legalparty 0217.095.995"            # --policy, --vehicle, --address, --building,
+                                                     # --legalparty, --broker, --application
 ```
 
 La page est écrite dans `reports/viz/` (non versionné). Survol d'un nœud ou d'une arête : ses

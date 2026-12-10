@@ -1,8 +1,8 @@
--- Claim: current state of CLAIMS_SYS + latest FRISS score. Garage and expert become edges
--- in delivery 2 (they are resolved by ER: er.claim_garage, er.claim_expert).
+-- Claim: current state of CLAIMS_SYS + latest FRISS score. Garage and expert are parties
+-- (INVOLVED_IN with role repairer / expert), resolved by ER (er.claim_garage, er.claim_expert).
 SELECT h.claim_number,
        c.incident_type,
-       c.occurrence_date,
+       c.occurrence_date AS loss_date,
        c.report_date,
        c.occurrence_postcode,
        c.amount_claimed,

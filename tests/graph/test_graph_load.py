@@ -95,7 +95,7 @@ def test_property_types(conn):
     ((c,),) = cypher(conn, "MATCH (c:Claim) WHERE c.amount_claimed > 0 RETURN c LIMIT 1")
     props = c["properties"]
     assert isinstance(props["amount_claimed"], float)
-    assert len(props["occurrence_date"]) == 10 and props["occurrence_date"][4] == "-"
+    assert len(props["loss_date"]) == 10 and props["loss_date"][4] == "-"
 
 
 def test_rebuild_is_idempotent(conn, graph_run):
@@ -141,11 +141,43 @@ def test_possibly_same_is_stored_once_per_pair_without_self_loop(conn):
     assert graph_count(conn, "POSSIBLY_SAME", edge=True) > 0
 
 
-def test_ownership_has_no_self_loop_and_points_to_companies(conn):
-    ((loops,),) = cypher(conn, "MATCH (a)-[r:OWNS]->(b) WHERE id(a) = id(b) RETURN count(r)")
+def test_subsidiary_of_has_no_self_loop(conn):
+    ((loops,),) = cypher(
+        conn,
+        "MATCH (a:LegalParty)-[r:SUBSIDIARY_OF]->(b:LegalParty) WHERE id(a) = id(b) "
+        "RETURN count(r)",
+    )
     assert loops == 0
-    ((to_company,),) = cypher(conn, "MATCH ()-[r:OWNS]->(:Company) RETURN count(r)")
-    assert to_company == graph_count(conn, "OWNS", edge=True)
+    assert graph_count(conn, "SUBSIDIARY_OF", edge=True) > 0
+
+
+def test_person_keys_do_not_collide_with_experts(conn):
+    """Experts share the Person label: their EXP- keys are a separate namespace (G13)."""
+    ((experts, flagged),) = cypher(
+        conn,
+        "MATCH (p:Person) WHERE p.person_id STARTS WITH 'EXP-' "
+        "RETURN count(p), count(CASE WHEN 'EXPERT' IN p.domains THEN 1 END)",
+        columns=("experts", "flagged"),
+    )
+    (n_experts,) = conn.execute("SELECT count(*) FROM er.expert").fetchone()
+    (n_persons,) = conn.execute("SELECT count(*) FROM er.person").fetchone()
+    assert experts == flagged == n_experts > 0
+    assert graph_count(conn, "Person", edge=False) == n_persons + n_experts
+
+
+def test_roles_follow_the_v2_vocabulary(conn):
+    rows = cypher(
+        conn,
+        "MATCH ()-[r:INVOLVED_IN]->(:Claim) RETURN DISTINCT r.role",
+    )
+    roles = {r for (r,) in rows}
+    assert {"claimant", "third_party", "driver", "witness", "expert", "repairer"} <= roles
+    assert "insured" not in roles
+    ((repairers,),) = cypher(
+        conn,
+        "MATCH (:LegalParty)-[r:INVOLVED_IN]->(:Claim) WHERE r.role <> 'repairer' RETURN count(r)",
+    )
+    assert repairers == 0
 
 
 def test_lives_at_ends_on_a_dwelling_or_a_building(conn):

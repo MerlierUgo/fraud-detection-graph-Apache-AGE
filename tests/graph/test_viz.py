@@ -135,13 +135,15 @@ def test_caption_per_label_and_truncation():
     address = {"id": 4, "label": "Address", "properties": {"label": "x" * 50}}
     assert viz.caption(address) == "x" * 31 + "…"
     assert viz.caption(_v(5, "Policy")) == "5"  # no key property: fall back to the graph id
-    assert viz.caption(_v(6, "Company", bce="0123", name="Garage Dupont")) == "Garage Dupont"
+    assert (
+        viz.caption(_v(6, "LegalParty", bce_number="0123", name="Garage Dupont")) == "Garage Dupont"
+    )
     assert viz.caption(_v(7, "Broker", broker_code="BR1", broker_name="ASSUR")) == "ASSUR"
-    expert = {"id": 8, "label": "Expert", "properties": {"expert_id": "h", "label": "D. Navez"}}
-    assert viz.caption(expert) == "D. Navez"
+    expert = _v(8, "Person", person_id="EXP-h", first_name="D", last_name="NAVEZ")
+    assert viz.caption(expert) == "D NAVEZ"
     building = {"id": 9, "label": "Building", "properties": {"label": "RUE X 1 1000"}}
     assert viz.caption(building) == "RUE X 1 1000"
-    assert viz.caption(_v(10, "Application", application_id="APP1")) == "APP1"
+    assert viz.caption(_v(10, "Application", application_number="APP1")) == "APP1"
 
 
 def test_output_path_is_sanitised():

@@ -415,7 +415,7 @@ def record_benign(f: Factory, m: Market) -> None:
         if len(persons) >= 3:
             addrs = units[b]
             f.record(
-                "benign",
+                "trap",
                 "APARTMENT_BUILDING",
                 "repeated_entities",
                 f"{len(persons)} policyholders in one building, {len(addrs)} distinct boxes",
@@ -428,7 +428,7 @@ def record_benign(f: Factory, m: Market) -> None:
     for aid in f.colocations:
         residents = first_address[aid]
         f.record(
-            "benign",
+            "trap",
             "COLOCATION",
             "repeated_entities",
             f"flat-share: {len(residents)} unrelated young adults at the same address and box",
@@ -438,7 +438,7 @@ def record_benign(f: Factory, m: Market) -> None:
     for members in w.households.values():
         if len(members) >= 5 and any(m_ in holders for m_ in members):
             f.record(
-                "benign",
+                "trap",
                 "LARGE_HOUSEHOLD",
                 "repeated_entities",
                 f"family of {len(members)} at one address",
@@ -452,7 +452,7 @@ def record_benign(f: Factory, m: Market) -> None:
                 vehicles.append(pol.vehicle_id)
                 claims += claims_by_policy[pol.policy_id]
         f.record(
-            "benign",
+            "trap",
             "LEASING_FLEET",
             "repeated_entities",
             f"{len(vehicles)} leased cars with successive drivers",
@@ -464,7 +464,7 @@ def record_benign(f: Factory, m: Market) -> None:
         pols = [p for p in w.policies.values() if p.broker_id == bid]
         claims = [c for p in pols for c in claims_by_policy[p.policy_id]]
         f.record(
-            "benign",
+            "trap",
             "LARGE_BROKER",
             "network_position",
             f"{len(pols)} policies, {len(claims)} claims, ordinary ratio",
@@ -473,7 +473,7 @@ def record_benign(f: Factory, m: Market) -> None:
     for gid in m.large_garages:
         n_claims = sum(1 for c in w.claims.values() if c.garage_id == gid)
         f.record(
-            "benign",
+            "trap",
             "LARGE_GARAGE",
             "network_position",
             f"{n_claims} repairs, legit volume",
@@ -482,7 +482,7 @@ def record_benign(f: Factory, m: Market) -> None:
 
     for hold, subs in m.holdings:
         f.record(
-            "benign",
+            "trap",
             "HOLDING_GROUP",
             "company_structure",
             "holding with subsidiaries, shared family directors, tree-shaped ownership",
@@ -496,7 +496,7 @@ def record_benign(f: Factory, m: Market) -> None:
         c = w.companies[cid]
         if c.status == "in_difficulty" and cid not in involved:
             f.record(
-                "benign",
+                "trap",
                 "DISTRESSED_NO_CLAIMS",
                 "company_risk",
                 "distressed company, no claim activity",
@@ -509,7 +509,7 @@ def record_benign(f: Factory, m: Market) -> None:
     for e in w.rsr:
         if e.person_id and e.person_id not in fraud_persons:
             f.record(
-                "benign",
+                "trap",
                 "RSR_NO_ACTIVITY",
                 "network_position",
                 "customer listed in RSR, nothing suspicious",
@@ -524,7 +524,7 @@ def record_benign(f: Factory, m: Market) -> None:
             and (c.occurrence_date - pol.start_date).days <= 30
         ):
             f.record(
-                "benign",
+                "trap",
                 "EARLY_CLAIM_HONEST",
                 "timing_roles",
                 "honest claim shortly after subscription",

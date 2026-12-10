@@ -97,7 +97,7 @@ def recurring_group(f: Factory) -> TruthRecord:
     """3-5 people keep showing up together (third party, witness, passenger) in claims of
     different, apparently unrelated policyholders."""
     group = [f.loner() for _ in range(f.rng.randint(3, 5))]
-    fronts, claims = [], []
+    fronts, claims, seen = [], [], set()
     for _ in range(f.rng.randint(3, 5)):
         front = f.loner()
         start = horizon_date(f, before_end=200)
@@ -106,6 +106,7 @@ def recurring_group(f: Factory) -> TruthRecord:
         # a core of 2 is in every claim (roles rotate); others join some of them
         core = f.rng.sample(group[:2], k=2)
         members = core + ([f.rng.choice(group[2:])] if f.rng.random() < 0.6 else [])
+        seen.update(m.person_id for m in members)
         incident = f.rng.choice(["material_damage", "bodily_injury"])
         c = f.new_claim(
             pol,
@@ -123,7 +124,11 @@ def recurring_group(f: Factory) -> TruthRecord:
         "fraud",
         "RECURRING_GROUP",
         FAMILY,
-        f"group of {len(group)} people recurring across {len(claims)} claims",
-        {"person": [p.person_id for p in group + fronts]},
+        f"group of {len(seen)} people recurring across {len(claims)} claims",
+        # only members that really appear in a claim (a peripheral one may never be drawn)
+        {
+            "person": [p.person_id for p in group if p.person_id in seen]
+            + [p.person_id for p in fronts]
+        },
         claims,
     )

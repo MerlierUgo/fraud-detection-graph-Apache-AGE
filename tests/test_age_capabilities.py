@@ -65,6 +65,26 @@ def test_no_temporal_functions(pipeline_conn, tmp_graph):
         cypher(pipeline_conn, "RETURN date('2025-03-01')", graph=tmp_graph)
 
 
+def test_order_by_alias_of_aggregate_needs_with(pipeline_conn, tmp_graph):
+    """`RETURN x, count(*) AS total ORDER BY total` fails in AGE 1.6 ("could not find rte
+    for total"); ordering by the expression, or aggregating in a WITH first, works."""
+    _seed(pipeline_conn, tmp_graph)
+    with pytest.raises(psycopg.errors.UndefinedColumn, match="could not find rte"):
+        cypher(
+            pipeline_conn,
+            "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.pid, count(b) AS total ORDER BY total DESC",
+            graph=tmp_graph,
+            columns=("pid", "total"),
+        )
+    for query in (
+        "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.pid, count(b) AS total ORDER BY count(b) DESC",
+        "MATCH (a:Person)-[:KNOWS]->(b) WITH a, count(b) AS total "
+        "RETURN a.pid, total ORDER BY total DESC",
+    ):
+        rows = cypher(pipeline_conn, query, graph=tmp_graph, columns=("pid", "total"))
+        assert sorted(rows) == [("p1", 1), ("p2", 1)]
+
+
 def test_unwind_batch_insert(pipeline_conn, tmp_graph):
     """The bulk-load building block for phase 4: one round-trip per batch, not per node."""
     rows = [{"pid": f"b{i}", "name": f"n{i}"} for i in range(500)]

@@ -47,7 +47,7 @@ OUT_DIR = Path("reports/viz")
 KEYS = {n.label: n.key for n in NODES}  # label -> business key property
 
 # Colour follows the label, never its rank (validated categorical palette, light mode, slots
-# taken in fixed order and never cycled). 10 labels for 8 hues: a hue is shared only inside a
+# taken in fixed order and never cycled). 9 labels for 7 hues: a hue is shared only inside a
 # family (Address / Building, Policy / Application) and the shape always tells them apart.
 # Identity is never colour alone: (colour, shape) is unique per label, and the legend draws
 # both.
@@ -58,9 +58,8 @@ STYLE: dict[str, tuple[str, str]] = {
     "Vehicle": ("#f2a600", "triangle"),
     "Address": ("#ee7fac", "hexagon"),
     "Building": ("#ee7fac", "square"),
-    "Company": ("#6a4ce2", "star"),
+    "LegalParty": ("#6a4ce2", "star"),
     "Broker": ("#008a17", "triangleDown"),
-    "Expert": ("#ec4647", "dot"),
     "Application": ("#00b894", "triangle"),
 }
 UNKNOWN_STYLE = ("#9c9c9c", "dot")
@@ -78,9 +77,8 @@ GLYPH = {
 CAPTION_PROP = {
     "Address": "label",
     "Building": "label",
-    "Company": "name",
+    "LegalParty": "name",
     "Broker": "broker_name",
-    "Expert": "label",
 }
 EDGE_COLOR = "#9c9c9c"
 TEXT_COLOR = "#191919"

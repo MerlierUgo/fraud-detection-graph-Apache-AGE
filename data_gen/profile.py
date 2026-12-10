@@ -45,13 +45,15 @@ def profile(t: dict[str, pd.DataFrame]) -> str:
         f"({labels.is_fraud.mean():.1%})"
     )
     inj = t["truth.injected_patterns"]
-    inj = inj.assign(n_claims=inj.claim_numbers.map(lambda s: len(json.loads(s))))
-    for (fam, ptype), g in inj.groupby(["family", "pattern_type"]):
-        w(f"  {fam:18s} {ptype:24s} instances={len(g):3d} claims={g.n_claims.sum():4d}")
+    inj = inj.assign(n_claims=inj.claim_ids.map(lambda s: len(json.loads(s))))
+    for (code, ptype), g in inj.groupby(["scenario_code", "pattern_type"]):
+        w(f"  {code:6s} {ptype:24s} instances={len(g):3d} claims={g.n_claims.sum():4d}")
+    traps = t["truth.legit_traps"]
     w(
-        "  benign look-alikes: "
+        "  legit traps: "
         + ", ".join(
-            f"{k}={v}" for k, v in t["truth.benign_patterns"].benign_type.value_counts().items()
+            f"{code}/{ptype}={len(g)}"
+            for (code, ptype), g in traps.groupby(["scenario_code", "pattern_type"])
         )
     )
 

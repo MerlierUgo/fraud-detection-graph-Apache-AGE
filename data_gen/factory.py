@@ -35,6 +35,7 @@ from data_gen.model import (
     World,
 )
 from data_gen.refdata import Locality
+from data_gen.scenario_codes import scenario_of
 
 
 # ---------------------------------------------------------------- claim rules
@@ -682,8 +683,9 @@ class Factory:
         claim_ids: list[str] | None = None,
     ) -> TruthRecord:
         rec = TruthRecord(
-            record_id=self.next_id("FRD" if kind == "fraud" else "BEN", 5),
+            record_id=self.next_id("FRD" if kind == "fraud" else "TRP", 5),
             kind=kind,
+            scenario_code=scenario_of(kind, pattern_type),
             pattern_type=pattern_type,
             family=family,
             description=description,

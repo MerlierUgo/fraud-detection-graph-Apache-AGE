@@ -6,7 +6,7 @@ ARGS ?=
 COMPOSE = docker compose
 PY = uv run python
 
-.PHONY: help install env up down reset wait psql ref seed seed-files profile vault er er-eval graph viz pipeline app test test-unit lint fmt
+.PHONY: help install env up down reset wait psql ref seed seed-files profile vault er er-eval graph viz pipeline check-data app test test-unit lint fmt
 
 help:
 	@echo Targets:
@@ -25,6 +25,7 @@ help:
 	@echo   graph     - rebuild the AGE fraud graph from er + vault
 	@echo   viz       - HTML view of the neighbourhood of one node, in reports/viz  [ARGS="--claim CL-2023-000012 --hops 2 --open"]
 	@echo   pipeline  - run all batch jobs (vault + er + graph)          [ARGS=--rebuild]
+	@echo   check-data- every injected pattern and legit trap is in the graph, by its ids  [ARGS="--scenario SC03 --verbose"]
 	@echo   app       - start the Streamlit app                          [phase 7]
 	@echo   test      - all tests (needs make up)
 	@echo   test-unit - tests that do not need the database
@@ -74,6 +75,9 @@ er:
 
 er-eval:
 	$(PY) -m er.evaluate
+
+check-data:
+	$(PY) -m scripts.check_generated_data $(ARGS)
 
 graph:
 	$(PY) -m core.devtools job graph $(ARGS)

@@ -8,7 +8,7 @@ from data_gen.external import COLUMNS as EXT_COLUMNS
 from data_gen.sources import COLUMNS as STG_COLUMNS
 from data_gen.sources import KEYS, month_ends
 
-GOLDEN_ID = re.compile(r"^(PER|ADR|VEH|COM|POL|CLM|HH|BRK|EXP|BLD|APP|FRD|BEN)\d{5,6}$")
+GOLDEN_ID = re.compile(r"^(PER|ADR|VEH|COM|POL|CLM|HH|BRK|EXP|BLD|APP|FRD|TRP)\d{5,6}$")
 
 
 def test_columns_match_contract(tables):

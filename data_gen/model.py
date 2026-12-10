@@ -214,10 +214,11 @@ class RsrEntry:
 
 @dataclass
 class TruthRecord:
-    """One injected fraud pattern instance or one benign look-alike."""
+    """One injected fraud pattern instance, or one legit trap (a look-alike that is not fraud)."""
 
     record_id: str
-    kind: str  # fraud | benign
+    kind: str  # fraud | trap
+    scenario_code: str  # SC01..SC19b, see data_gen/scenario_codes.py
     pattern_type: str
     family: str
     description: str

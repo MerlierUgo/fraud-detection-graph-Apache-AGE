@@ -46,6 +46,7 @@ Texte JSON annoté : `{...}::vertex`, `{...}::edge`, `[...]::path`, `1.5::numeri
 | Multi-label `(:A:B)` | ✘ | un seul label + propriété `kind` |
 | Contraintes d'unicité | ✘ | idempotence à notre charge (index unique SQL possible sur la table du label) |
 | Algorithmes (GDS, APOC) | ✘ | NetworkX |
+| `RETURN x, count(*) AS total ORDER BY total` (tri sur l'alias d'un agrégat) | ✘ « could not find rte for total » (vérifié le 2026-12-10) | `ORDER BY count(*)`, ou agréger dans un `WITH` puis `RETURN … ORDER BY total` |
 
 ## Stockage, index, chargement en masse
 - Chaque label est une **table PostgreSQL** dans le schéma du graphe (`fraud_graph."Person"`),
@@ -98,7 +99,9 @@ trois formes coûtent très cher :
 | nœud **sans label** `(b)` | `Append` sur les 10 tables de nœuds | chaque `(b)` anonyme se compare à tous les nœuds |
 | chemin variable `MATCH p = (s:L)-[*1..h]-()` | la fonction `age_vle` trouve les chemins vite (≈ 0,1 s), puis le nœud d'arrivée anonyme est rattaché par boucle imbriquée à **tous** les nœuds, avec un filtre de fonction (`age_match_vle_terminal_edge`) | coût ≈ chemins × nœuds : 216 chemins = 6,5 millions de lignes rejetées, 1,5 à 2,4 s ; 3 772 chemins = 17 s |
 
-Ce qui marche :
+Ce qui marche (mesures de la phase 4, quand l'expert était un nœud `Expert` relié par
+`ASSESSED_BY` ; en v2 il est un `Person` relié par `INVOLVED_IN {role: 'expert'}`, la leçon
+reste la même) :
 - **un label sur le nœud d'arrivée** d'un chemin variable : `(s:Expert)-[*1..1]-(c:Claim)`
   passe de 2,4 s à 0,09 s ;
 - **le chemin écrit en entier**, labels, types et sens compris :

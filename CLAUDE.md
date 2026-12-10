@@ -10,7 +10,8 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
    dataset de fraude externe. Seule exception : référentiels publics non personnels
    (communes / codes postaux belges), **non versionnés** (licence non explicite) : téléchargés
    localement par `make ref`, source citée dans `data_gen/reference/README.md`.
-2. **Mode apprentissage** — dans `scenarios/`, `scoring/` :
+2. **Mode apprentissage** — dans `scenarios/`, `scoring/`, et pour les **nouveaux** objets de
+   `sql/raw_vault/` de la v2 (hubs / links / satellites ajoutés lot par lot ; l'existant reste) :
    Claude n'écrit PAS l'implémentation. Il livre uniquement des stubs : signature, docstring décrivant
    le scénario / la table, schéma de sortie attendu, test qui échoue. Ensuite : indices progressifs
    (du plus vague au plus précis, sur demande) et relecture du code de l'utilisateur.
@@ -25,7 +26,8 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
 
 ## Garde-fous
 - Le schéma `truth` (vérité terrain) n'est **jamais** lu par pipelines, ER, scénarios ou scoring.
-  Seuls `data_gen` et le back-test y accèdent. Appliqué par la base : le rôle `pipeline` n'a aucun
+  Seuls `data_gen`, le back-test (`backtest/`, `make er-eval`) et `make check-data` y accèdent
+  (rôle admin) ; aucune couche du pipeline n'importe `backtest` (testé). Appliqué par la base : le rôle `pipeline` n'a aucun
   droit sur `truth` (testé dans `tests/test_smoke_age.py`).
 - Toute connexion AGE passe par `core.db.age_session()` ; toute requête Cypher par `core.db.cypher()`.
   Jamais d'interpolation de valeurs dans le texte Cypher : paramètres `$name` uniquement.
@@ -56,7 +58,15 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
   (AGE n'en met aucun sur les labels). Dates = texte ISO. En lecture : arêtes orientées et
   labels nommés (`-[e]-` = jointure en OR sans index ; nœud d'arrivée anonyme d'un `[*1..h]` =
   comparé à tous les nœuds, voir `docs/age_notes.md`). Les tests du graphe ne cherchent pas
-  les motifs de fraude (c'est la phase 5, côté utilisateur).
+  les motifs de fraude (c'est la phase 5, côté utilisateur). Vocabulaire de la spec v2 (G18) :
+  `LegalParty {bce_number}`, `SUBSIDIARY_OF` (filiale → mère), `PLACED`, `RESULTED_IN`,
+  `CONCERNS_VEHICLE`, rôles `claimant` / `expert` (Person `EXP-…`) / `repairer` (LegalParty).
+- Scénarios v2 (`PROMPT_POC_v2_scenarios.md`, SC01-SC19b) : vérité `truth.injected_patterns` +
+  `truth.legit_traps` (`scenario_code`, correspondance dans `data_gen/scenario_codes.py`).
+  Contrat de sortie `scenarios/base.py` (`Hit`), `run(conn, as_of)`. Tests : trouver les motifs
+  injectés, ne pas toucher les pièges (`backtest/scenario_eval.py`), xfail tant que
+  `NotImplementedError`. `make check-data` vérifie par leurs ids que motifs et pièges sont dans
+  le graphe, sans logique de détection.
 - Rôles DB : `admin` (bootstrap, back-test), `datagen` (stg/truth/ext), `pipeline` (le reste + graphe).
 - Environnement : Windows + Docker Desktop. Fins de ligne LF (`.gitattributes`). Le Makefile
   n'appelle que `uv` et `docker compose` (compatible cmd.exe / PowerShell / bash).
@@ -70,11 +80,12 @@ PostgreSQL + AGE, batchs Python sur Kubernetes ordonnancés par UC4/Automic, Str
 | 1 | Générateur synthétique, mocks RSR / Graydon / FRISS | Claude |
 | 2 | DDL Data Vault + business vault (fait) | Claude, **chaque choix justifié** dans `docs/data_vault.md` (choix utilisateur 2026-12-07 : découvrir d'abord la structure DV) |
 | 3 | Entity resolution | Claude : standardisation, adresses, blocking, clustering, véhicules, sociétés, évaluation (`docs/entity_resolution.md`) ; règles personnes `er/person_rules.py` aussi écrites par Claude à la demande explicite de l'utilisateur (2026-12-08), expliquées section 6 |
-| 4 | Chargement du graphe (`docs/graph_model.md`, décisions G1-G17) + `make viz`. Livraison 1 (Person, Claim, Policy, Vehicle, Address) acceptée ; livraison 2 faite le 2026-12-09, en relecture : Building, Company (garage = Company + REPAIRED_BY, choix utilisateur 2026-12-09), Broker (nœud à part + BROKER_COMPANY, G13, choix utilisateur 2026-12-09), Expert, Application, POSSIBLY_SAME | Claude, revue utilisateur |
+| 4 | Chargement du graphe (`docs/graph_model.md`, décisions G1-G18) + `make viz`. Livraisons 1 et 2 faites (commit du 2026-12-09) : Building, LegalParty (garage = rôle `repairer`), Broker (nœud à part + BROKER_COMPANY, G13, choix utilisateur 2026-12-09), Application, POSSIBLY_SAME | Claude, revue utilisateur |
+| v2 | IARD entreprises, 19 scénarios (`PROMPT_POC_v2_scenarios.md`), **par lots** (choix utilisateur 2026-12-10). Lot 0 fait le 2026-12-10 : vérité v2, vocabulaire de la spec (G18), `backtest/`, `make check-data`, socle `scenarios/`. Lots 1-5 : sociétés / Graydon daté, biens et événements, réseaux, souscription, auto. Par lot : générateur + stubs raw vault (Claude) → DDL (utilisateur) → ER + graphe (Claude) → stubs de scénarios | Claude ; DDL des nouveaux objets du raw vault : utilisateur |
 | 5 | Scénarios + scoring | utilisateur |
 | 6 | Jobs, runner UC4, K8s (kind), Airflow | Claude, **très expliqué** (zone faible de l'utilisateur) |
 | 7 | Streamlit | Claude |
 
 ## Commandes
-`make up | down | reset | psql | seed | vault | er | er-eval | graph | viz | pipeline | app | test | test-unit | lint | fmt | install`
+`make up | down | reset | psql | seed | vault | er | er-eval | graph | viz | pipeline | check-data | app | test | test-unit | lint | fmt | install`
 (`make pipeline ARGS=--rebuild` après un `make seed` qui change de seed / profil)

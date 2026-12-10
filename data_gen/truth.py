@@ -9,23 +9,21 @@ import pandas as pd
 
 from data_gen.model import World
 
+# Same structure for true positives and legit traps (v2 spec, section 4).
+PATTERN_COLUMNS = [
+    "scenario_code",
+    "pattern_id",
+    "pattern_type",
+    "family",
+    "description",
+    "entity_ids",
+    "claim_ids",
+]
+TABLE_OF_KIND = {"fraud": "truth.injected_patterns", "trap": "truth.legit_traps"}
+
 COLUMNS: dict[str, list[str]] = {
-    "truth.injected_patterns": [
-        "pattern_id",
-        "pattern_type",
-        "family",
-        "description",
-        "entity_ids",
-        "claim_numbers",
-    ],
-    "truth.benign_patterns": [
-        "benign_id",
-        "benign_type",
-        "family",
-        "description",
-        "entity_ids",
-        "claim_numbers",
-    ],
+    "truth.injected_patterns": PATTERN_COLUMNS,
+    "truth.legit_traps": PATTERN_COLUMNS,
     "truth.claim_label": ["claim_number", "golden_claim_id", "is_fraud", "pattern_ids"],
     "truth.golden_person": [
         "person_id",
@@ -67,30 +65,20 @@ def truth_frames(w: World) -> dict[str, pd.DataFrame]:
     rows: dict[str, list[dict]] = defaultdict(list)
     patterns_of_claim: dict[str, list[str]] = defaultdict(list)
     for r in w.truth:
+        rows[TABLE_OF_KIND[r.kind]].append(
+            {
+                "scenario_code": r.scenario_code,
+                "pattern_id": r.record_id,
+                "pattern_type": r.pattern_type,
+                "family": r.family,
+                "description": r.description,
+                "entity_ids": _json(r.entity_ids),
+                "claim_ids": _json(r.claim_ids),
+            }
+        )
         if r.kind == "fraud":
-            rows["truth.injected_patterns"].append(
-                {
-                    "pattern_id": r.record_id,
-                    "pattern_type": r.pattern_type,
-                    "family": r.family,
-                    "description": r.description,
-                    "entity_ids": _json(r.entity_ids),
-                    "claim_numbers": _json(r.claim_ids),
-                }
-            )
             for n in r.claim_ids:
                 patterns_of_claim[n].append(r.record_id)
-        else:
-            rows["truth.benign_patterns"].append(
-                {
-                    "benign_id": r.record_id,
-                    "benign_type": r.pattern_type,
-                    "family": r.family,
-                    "description": r.description,
-                    "entity_ids": _json(r.entity_ids),
-                    "claim_numbers": _json(r.claim_ids),
-                }
-            )
 
     for c in sorted(w.claims.values(), key=lambda c: c.claim_number):
         rows["truth.claim_label"].append(
